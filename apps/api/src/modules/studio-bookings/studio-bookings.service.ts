@@ -42,6 +42,55 @@ export class StudioBookingsService {
       throw new NotFoundException('El horario seleccionado no existe');
     }
 
+    if (schedule.isActive === false) {
+      throw new BadRequestException(
+        'Esta clase se encuentra temporalmente pausada o inactiva para reservas.',
+      );
+    }
+
+    if (schedule.specificDate && schedule.specificDate !== dto.bookingDate) {
+      throw new BadRequestException(
+        `Esta clase o festivo especial solo está disponible para la fecha ${schedule.specificDate}.`,
+      );
+    }
+
+    if (schedule.validFrom && dto.bookingDate < schedule.validFrom) {
+      throw new BadRequestException(
+        `Esta clase de temporada estará vigente a partir del ${schedule.validFrom}.`,
+      );
+    }
+
+    if (schedule.validUntil && dto.bookingDate > schedule.validUntil) {
+      throw new BadRequestException(
+        `La vigencia de temporada de esta clase finalizó el ${schedule.validUntil}.`,
+      );
+    }
+
+    if (
+      (schedule.pausedFrom &&
+        schedule.pausedUntil &&
+        dto.bookingDate >= schedule.pausedFrom &&
+        dto.bookingDate <= schedule.pausedUntil) ||
+      (schedule.pausedFrom && !schedule.pausedUntil && dto.bookingDate >= schedule.pausedFrom) ||
+      (!schedule.pausedFrom && schedule.pausedUntil && dto.bookingDate <= schedule.pausedUntil)
+    ) {
+      throw new BadRequestException(
+        `Esta clase se encuentra en receso/pausa por temporada o vacaciones (${schedule.pausedFrom || '...'} al ${schedule.pausedUntil || '...'}).`,
+      );
+    }
+
+    if (schedule.excludedDates) {
+      const excluded = schedule.excludedDates
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean);
+      if (excluded.includes(dto.bookingDate)) {
+        throw new BadRequestException(
+          `Esta clase no se dictará el día ${dto.bookingDate} (festivo / fecha sin clase).`,
+        );
+      }
+    }
+
     const confirmedCount = await this.prisma.studioBooking.count({
       where: {
         studioScheduleId: dto.studioScheduleId,
@@ -363,7 +412,7 @@ export class StudioBookingsService {
         orderBy: { price: 'asc' },
       }),
       this.prisma.studioSchedule.findMany({
-        where: { organizationId: org.id },
+        where: { organizationId: org.id, isActive: true },
         include: {
           instructor: { select: { id: true, firstName: true, lastName: true, specialty: true } },
           branch: { select: { id: true, name: true } },

@@ -1611,7 +1611,12 @@ model StudioSchedule {
   capacity            Int      @default(15)
   notes               String?
   isSpecialEvent      Boolean  @default(false) // true = Clase Especial / Workshop / Evento
-  specificDate        String?  // YYYY-MM-DD opcional si es evento de una fecha única
+  specificDate        String?  // YYYY-MM-DD opcional si es evento/festivo de una fecha única
+  validFrom           String?  // YYYY-MM-DD opcional inicio de vigencia (ej. temporada navideña)
+  validUntil          String?  // YYYY-MM-DD opcional fin de vigencia (ej. temporada navideña)
+  pausedFrom          String?  // YYYY-MM-DD opcional inicio de pausa por vacaciones/temporada
+  pausedUntil         String?  // YYYY-MM-DD opcional fin de pausa por vacaciones/temporada (se reactiva sola después)
+  excludedDates       String?  // Lista YYYY-MM-DD separada por comas de festivos/días sin clase
   deductFromTiquetera Boolean  @default(true)  // true = Descuenta de la tiquetera, false = Pago aparte
   specialPrice        Decimal? @db.Decimal(12, 2) // Valor cuando es pago aparte
   isActive            Boolean  @default(true)

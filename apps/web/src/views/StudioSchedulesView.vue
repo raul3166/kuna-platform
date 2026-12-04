@@ -28,13 +28,48 @@ const initialForm = {
   endTime: '10:00',
   capacity: 15,
   notes: '',
+  isActive: true,
   isSpecialEvent: false,
   specificDate: '',
+  validFrom: '',
+  validUntil: '',
+  pausedFrom: '',
+  pausedUntil: '',
+  excludedDatesList: [] as string[],
   deductFromTiquetera: true,
   specialPrice: 0,
 };
 
-const form = ref({ ...initialForm });
+const form = ref({ ...initialForm, excludedDatesList: [] as string[] });
+const newExcludedDate = ref('');
+const togglingId = ref<string | null>(null);
+
+const addExcludedDate = () => {
+  const d = newExcludedDate.value.trim();
+  if (!d) return;
+  if (!form.value.excludedDatesList.includes(d)) {
+    form.value.excludedDatesList.push(d);
+    form.value.excludedDatesList.sort();
+  }
+  newExcludedDate.value = '';
+};
+
+const removeExcludedDate = (d: string) => {
+  form.value.excludedDatesList = form.value.excludedDatesList.filter((x) => x !== d);
+};
+
+const toggleScheduleActive = async (sch: any) => {
+  togglingId.value = sch.id;
+  try {
+    const nextState = sch.isActive === false ? true : false;
+    await api.patch(`/studio-schedules/${sch.id}`, { isActive: nextState });
+    sch.isActive = nextState;
+  } catch (error) {
+    console.error('Error al cambiar estado del horario:', error);
+  } finally {
+    togglingId.value = null;
+  }
+};
 
 const formatPrice = (val: number | string) => {
   return new Intl.NumberFormat('es-CO', {
@@ -121,6 +156,11 @@ const openModal = (scheduleToEdit: any = null) => {
       if (found) matchedInstructorId = found.id;
     }
 
+    const parsedExcluded = String(scheduleToEdit.excludedDates || '')
+      .split(',')
+      .map((d) => d.trim())
+      .filter(Boolean);
+
     form.value = {
       className: scheduleToEdit.className,
       instructorId: matchedInstructorId,
@@ -130,15 +170,22 @@ const openModal = (scheduleToEdit: any = null) => {
       endTime: scheduleToEdit.endTime,
       capacity: scheduleToEdit.capacity,
       notes: scheduleToEdit.notes || '',
+      isActive: scheduleToEdit.isActive !== false,
       isSpecialEvent: Boolean(scheduleToEdit.isSpecialEvent),
       specificDate: scheduleToEdit.specificDate || '',
+      validFrom: scheduleToEdit.validFrom || '',
+      validUntil: scheduleToEdit.validUntil || '',
+      pausedFrom: scheduleToEdit.pausedFrom || '',
+      pausedUntil: scheduleToEdit.pausedUntil || '',
+      excludedDatesList: parsedExcluded,
       deductFromTiquetera: scheduleToEdit.deductFromTiquetera !== false,
       specialPrice: Number(scheduleToEdit.specialPrice || 0),
     };
   } else {
     editingId.value = null;
-    form.value = { ...initialForm };
+    form.value = { ...initialForm, excludedDatesList: [] };
   }
+  newExcludedDate.value = '';
   showModal.value = true;
 };
 
@@ -159,10 +206,19 @@ const saveSchedule = async () => {
       endTime: form.value.endTime,
       capacity: form.value.capacity,
       notes: form.value.notes,
+      isActive: Boolean(form.value.isActive),
       instructorId: form.value.instructorId || undefined,
       instructorName: resolvedInstructorName || undefined,
-      isSpecialEvent: Boolean(form.value.isSpecialEvent),
-      specificDate: form.value.isSpecialEvent && form.value.specificDate ? form.value.specificDate : null,
+      isSpecialEvent: Boolean(form.value.isSpecialEvent || form.value.specificDate),
+      specificDate: form.value.specificDate ? form.value.specificDate : null,
+      validFrom: form.value.validFrom ? form.value.validFrom : null,
+      validUntil: form.value.validUntil ? form.value.validUntil : null,
+      pausedFrom: form.value.pausedFrom ? form.value.pausedFrom : null,
+      pausedUntil: form.value.pausedUntil ? form.value.pausedUntil : null,
+      excludedDates:
+        form.value.excludedDatesList.length > 0
+          ? form.value.excludedDatesList.join(',')
+          : null,
       deductFromTiquetera: Boolean(form.value.deductFromTiquetera),
       specialPrice: !form.value.deductFromTiquetera ? Number(form.value.specialPrice || 0) : null,
       organizationId: orgId,
@@ -298,7 +354,8 @@ onMounted(() => {
           v-for="sch in filteredSchedules"
           :key="sch.id"
           @click="openModal(sch)"
-          class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 space-y-3 relative hover:border-blue-300 transition-all cursor-pointer group"
+          :class="sch.isActive === false ? 'opacity-65 bg-slate-50 border-slate-200' : 'bg-white border-slate-100 hover:border-blue-300'"
+          class="p-5 rounded-2xl shadow-sm border space-y-3 relative transition-all cursor-pointer group"
         >
           <div class="flex justify-between items-start gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -306,10 +363,40 @@ onMounted(() => {
                 🗓️ {{ getDayName(sch.dayOfWeek) }}
               </span>
               <span
-                v-if="sch.isSpecialEvent"
+                v-if="sch.isActive === false"
+                class="px-2.5 py-1 bg-rose-50 text-rose-700 text-xs font-bold rounded-lg border border-rose-200"
+              >
+                ⏸️ Pausada por Temporada
+              </span>
+              <span
+                v-if="sch.specificDate"
                 class="px-2.5 py-1 bg-amber-50 text-amber-800 text-xs font-bold rounded-lg border border-amber-200"
               >
-                ✨ Evento Especial{{ sch.specificDate ? ` (${sch.specificDate})` : '' }}
+                🎯 Solo fecha: {{ sch.specificDate }}
+              </span>
+              <span
+                v-else-if="sch.isSpecialEvent"
+                class="px-2.5 py-1 bg-amber-50 text-amber-800 text-xs font-bold rounded-lg border border-amber-200"
+              >
+                ✨ Evento Especial
+              </span>
+              <span
+                v-if="sch.validFrom || sch.validUntil"
+                class="px-2.5 py-1 bg-sky-50 text-sky-800 text-xs font-bold rounded-lg border border-sky-200"
+              >
+                🎄 Temporada: {{ sch.validFrom || '...' }} → {{ sch.validUntil || '...' }}
+              </span>
+              <span
+                v-if="sch.pausedFrom || sch.pausedUntil"
+                class="px-2.5 py-1 bg-indigo-50 text-indigo-800 text-xs font-bold rounded-lg border border-indigo-200"
+              >
+                🏖️ Pausa Vacaciones: {{ sch.pausedFrom || '...' }} → {{ sch.pausedUntil || '...' }}
+              </span>
+              <span
+                v-if="sch.excludedDates"
+                class="px-2.5 py-1 bg-orange-50 text-orange-800 text-xs font-bold rounded-lg border border-orange-200"
+              >
+                🚫 {{ String(sch.excludedDates).split(',').filter(Boolean).length }} festivo(s) sin clase
               </span>
               <span
                 v-if="sch.deductFromTiquetera === false"
@@ -324,13 +411,25 @@ onMounted(() => {
                 🎟️ Descuenta Tiquetera
               </span>
             </div>
-            <button
-              type="button"
-              @click.stop="deleteSchedule(sch.id)"
-              class="text-slate-400 hover:text-rose-600 text-sm p-1 rounded-lg hover:bg-rose-50 transition-colors"
-            >
-              🗑️
-            </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                :disabled="togglingId === sch.id"
+                @click.stop="toggleScheduleActive(sch)"
+                :class="sch.isActive === false ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'"
+                class="text-[11px] font-bold px-2 py-1 rounded-lg border transition-colors cursor-pointer"
+                :title="sch.isActive === false ? 'Reactivar clase en la parrilla' : 'Pausar clase temporalmente sin eliminarla'"
+              >
+                {{ sch.isActive === false ? '▶️ Activar' : '⏸️ Pausar' }}
+              </button>
+              <button
+                type="button"
+                @click.stop="deleteSchedule(sch.id)"
+                class="text-slate-400 hover:text-rose-600 text-sm p-1 rounded-lg hover:bg-rose-50 transition-colors"
+              >
+                🗑️
+              </button>
+            </div>
           </div>
 
           <div>
@@ -371,12 +470,12 @@ onMounted(() => {
 
       <!-- Modal Crear / Editar Horario -->
       <div v-if="showModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-100">
-          <div class="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-slate-100">
+          <div class="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50/50 sticky top-0 z-10">
             <h3 class="text-lg font-bold text-slate-900">
               {{ editingId ? 'Editar Horario' : 'Nuevo Horario de Clase' }}
             </h3>
-            <button @click="showModal = false" class="text-slate-400 hover:text-slate-600">✕</button>
+            <button type="button" @click="showModal = false" class="text-slate-400 hover:text-slate-600">✕</button>
           </div>
 
           <form @submit.prevent="saveSchedule" class="p-6 space-y-4">
@@ -431,6 +530,145 @@ onMounted(() => {
               <input v-model="form.notes" placeholder="Ej: Llegada máxima 7:00 am" class="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm" />
             </div>
 
+            <!-- Vigencia por Temporada, Fecha Única (Festivo) y Días Excluidos -->
+            <div class="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-sky-950">
+                  🎄 Temporada, Festivos y Vigencia de la Clase
+                </span>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700">
+                  <input
+                    v-model="form.isActive"
+                    type="checkbox"
+                    class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>{{ form.isActive ? '▶️ Clase Activa' : '⏸️ Pausada' }}</span>
+                </label>
+              </div>
+
+              <!-- Opción A: Rango de temporada (ej. Navidad 15 Dic al 10 Ene) -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                    Vigente Desde (Opcional)
+                  </label>
+                  <input
+                    v-model="form.validFrom"
+                    type="date"
+                    class="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                    Vigente Hasta (Opcional)
+                  </label>
+                  <input
+                    v-model="form.validUntil"
+                    type="date"
+                    class="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500">
+                Úsalo para clases de <strong>temporada navideña / vacaciones</strong> que solo se dictan durante un periodo y luego desaparecen solas.
+              </p>
+
+              <!-- Opción A2: Pausa programada por vacaciones en una clase normal (se reactiva sola después) -->
+              <div class="pt-2 border-t border-sky-200/60 space-y-1.5">
+                <span class="block text-[11px] font-bold uppercase text-indigo-900">
+                  🏖️ Pausar por Vacaciones / Temporada (Para clases normales que luego regresan)
+                </span>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                      Pausada Desde
+                    </label>
+                    <input
+                      v-model="form.pausedFrom"
+                      type="date"
+                      class="w-full rounded-xl border border-indigo-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                      Pausada Hasta (Regresa después)
+                    </label>
+                    <input
+                      v-model="form.pausedUntil"
+                      type="date"
+                      class="w-full rounded-xl border border-indigo-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+                <p class="text-[11px] text-slate-500">
+                  Durante estas fechas la clase normal no aparecerá para reservar y <strong>al día siguiente de "Pausada Hasta" se reactivará sola automáticamente</strong>.
+                </p>
+              </div>
+
+              <!-- Opción B: Clase de un solo día (ej. Clase especial de Lunes Festivo) -->
+              <div class="pt-2 border-t border-sky-200/60">
+                <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                  🎯 ¿Es una clase única para un solo día o Festivo? (Fecha única opcional)
+                </label>
+                <div class="flex items-center gap-2">
+                  <input
+                    v-model="form.specificDate"
+                    type="date"
+                    @change="onSpecificDateChange"
+                    class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    v-if="form.specificDate"
+                    type="button"
+                    @click="form.specificDate = ''"
+                    class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+                  >
+                    Limpiar
+                  </button>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  Si eliges una fecha aquí, esta clase <strong>solo aparecerá ese día puntual</strong> (ideal para una clase especial en un festivo).
+                </p>
+              </div>
+
+              <!-- Opción C: Festivos o fechas puntuales en los que NO se dicta esta clase recurrente -->
+              <div v-if="!form.specificDate" class="pt-2 border-t border-sky-200/60 space-y-2">
+                <label class="block text-[11px] font-bold uppercase text-slate-600">
+                  🚫 Festivos o días puntuales SIN clase (Ocultar solo esos días)
+                </label>
+                <div class="flex items-center gap-2">
+                  <input
+                    v-model="newExcludedDate"
+                    type="date"
+                    class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    @click="addExcludedDate"
+                    class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  >
+                    + Agregar Festivo
+                  </button>
+                </div>
+                <div v-if="form.excludedDatesList.length > 0" class="flex flex-wrap gap-1.5 pt-1">
+                  <span
+                    v-for="d in form.excludedDatesList"
+                    :key="d"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-100 text-orange-900 border border-orange-200 text-xs font-bold"
+                  >
+                    <span>🚫 {{ d }}</span>
+                    <button
+                      type="button"
+                      @click="removeExcludedDate(d)"
+                      class="text-orange-700 hover:text-rose-700 font-black"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </div>
+
             <!-- Configuración de Clase / Evento Especial y Modalidad de Cobro -->
             <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-3">
               <label class="flex items-center gap-2 cursor-pointer">
@@ -440,21 +678,9 @@ onMounted(() => {
                   class="h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
                 />
                 <span class="text-xs font-black text-amber-900">
-                  ✨ Es una Clase Especial / Workshop / Evento Especial
+                  ✨ Destacar con insignia de Clase Especial / Workshop / Evento
                 </span>
               </label>
-
-              <div v-if="form.isSpecialEvent">
-                <label class="block text-[11px] font-bold uppercase text-slate-600 mb-1">
-                  Fecha específica del Evento (Opcional — déjalo vacío si se repite cada semana)
-                </label>
-                <input
-                  v-model="form.specificDate"
-                  type="date"
-                  @change="onSpecificDateChange"
-                  class="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
-                />
-              </div>
 
               <fieldset class="space-y-1.5 pt-1 border-t border-amber-200/60">
                 <legend class="text-[11px] font-bold uppercase text-slate-600 mb-1">

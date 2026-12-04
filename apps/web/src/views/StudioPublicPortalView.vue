@@ -66,12 +66,40 @@ const selectedDayOfWeek = computed(() => {
 })
 
 const filteredSchedules = computed(() => {
-  if (showAllWeek.value) return schedules.value
   return schedules.value.filter((s) => {
-    if (s.isSpecialEvent && s.specificDate) {
-      return s.specificDate === selectedDate.value
+    if (s.isActive === false) return false
+
+    const targetDate = selectedDate.value
+    if (!showAllWeek.value && targetDate) {
+      if (s.specificDate) {
+        return s.specificDate === targetDate
+      }
+      if (s.validFrom && targetDate < s.validFrom) {
+        return false
+      }
+      if (s.validUntil && targetDate > s.validUntil) {
+        return false
+      }
+      if (
+        (s.pausedFrom && s.pausedUntil && targetDate >= s.pausedFrom && targetDate <= s.pausedUntil) ||
+        (s.pausedFrom && !s.pausedUntil && targetDate >= s.pausedFrom) ||
+        (!s.pausedFrom && s.pausedUntil && targetDate <= s.pausedUntil)
+      ) {
+        return false
+      }
+      if (s.excludedDates) {
+        const excluded = String(s.excludedDates)
+          .split(',')
+          .map((d) => d.trim())
+          .filter(Boolean)
+        if (excluded.includes(targetDate)) {
+          return false
+        }
+      }
+      return Number(s.dayOfWeek) === selectedDayOfWeek.value
     }
-    return Number(s.dayOfWeek) === selectedDayOfWeek.value
+
+    return true
   })
 })
 
@@ -793,10 +821,22 @@ onMounted(async () => {
                       {{ daysOfWeekNames[sched.dayOfWeek] }} · {{ sched.startTime }} - {{ sched.endTime }}
                     </span>
                     <span
-                      v-if="sched.isSpecialEvent"
+                      v-if="sched.specificDate"
                       class="inline-block rounded-md bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 border border-amber-200"
                     >
-                      ✨ Clase / Evento Especial{{ sched.specificDate ? ` (${sched.specificDate})` : '' }}
+                      🎯 Clase de Fecha Única / Festivo ({{ sched.specificDate }})
+                    </span>
+                    <span
+                      v-else-if="sched.isSpecialEvent"
+                      class="inline-block rounded-md bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 border border-amber-200"
+                    >
+                      ✨ Clase / Evento Especial
+                    </span>
+                    <span
+                      v-if="sched.validFrom || sched.validUntil"
+                      class="inline-block rounded-md bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-800 border border-sky-200"
+                    >
+                      🎄 Horario de Temporada ({{ sched.validFrom || '...' }} al {{ sched.validUntil || '...' }})
                     </span>
                     <span
                       v-if="sched.deductFromTiquetera === false"

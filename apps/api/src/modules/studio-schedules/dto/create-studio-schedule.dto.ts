@@ -68,6 +68,31 @@ export class CreateStudioScheduleDto {
   @IsOptional()
   specificDate?: string;
 
+  @ApiPropertyOptional({ example: '2026-12-15' })
+  @IsString()
+  @IsOptional()
+  validFrom?: string;
+
+  @ApiPropertyOptional({ example: '2027-01-10' })
+  @IsString()
+  @IsOptional()
+  validUntil?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-20' })
+  @IsString()
+  @IsOptional()
+  pausedFrom?: string;
+
+  @ApiPropertyOptional({ example: '2027-01-10' })
+  @IsString()
+  @IsOptional()
+  pausedUntil?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-25,2027-01-01' })
+  @IsString()
+  @IsOptional()
+  excludedDates?: string;
+
   @ApiPropertyOptional({ example: true, default: true })
   @IsBoolean()
   @IsOptional()

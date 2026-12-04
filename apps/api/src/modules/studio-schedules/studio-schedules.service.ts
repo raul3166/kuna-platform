@@ -34,7 +34,29 @@ export class StudioSchedulesService {
     });
 
     const filtered = date
-      ? schedules.filter((s) => !s.isSpecialEvent || !s.specificDate || s.specificDate === date)
+      ? schedules.filter((s) => {
+          if (s.isActive === false) return false;
+          if (s.specificDate && s.specificDate !== date) return false;
+          if (s.validFrom && date < s.validFrom) return false;
+          if (s.validUntil && date > s.validUntil) return false;
+          if (s.pausedFrom && s.pausedUntil && date >= s.pausedFrom && date <= s.pausedUntil) {
+            return false;
+          }
+          if (s.pausedFrom && !s.pausedUntil && date >= s.pausedFrom) {
+            return false;
+          }
+          if (!s.pausedFrom && s.pausedUntil && date <= s.pausedUntil) {
+            return false;
+          }
+          if (s.excludedDates) {
+            const excluded = s.excludedDates
+              .split(',')
+              .map((d) => d.trim())
+              .filter(Boolean);
+            if (excluded.includes(date)) return false;
+          }
+          return true;
+        })
       : schedules;
 
     return filtered.map(({ classInstructors, ...schedule }) => ({
