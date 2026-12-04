@@ -118,7 +118,7 @@ watch(
 
 onMounted(async () => {
   if (authStore.currentOrganization?.id) {
-    verticalsStore.loadOrganizationVerticals(authStore.currentOrganization.id)
+    verticalsStore.loadOrganizationVerticals(authStore.currentOrganization.id, true)
   }
   await authStore.refreshUserAccess()
   autoExpandSection(route.path)

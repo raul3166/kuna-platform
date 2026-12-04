@@ -57,10 +57,29 @@ export class VerticalsService {
       orderBy: { name: 'asc' },
     });
 
-    const orgVerticals = await this.prisma.organizationVertical.findMany({
+    let orgVerticals = await this.prisma.organizationVertical.findMany({
       where: { organizationId },
       include: { vertical: true },
     });
+
+    // Si la organización aún no tiene fila para HOLISTIC y es Empresa Demo o tiene STUDIO/BEAUTY activo, crearla activa por defecto
+    const holisticV = allVerticals.find((v) => v.code === 'HOLISTIC');
+    if (holisticV && !orgVerticals.some((ov) => ov.verticalId === holisticV.id)) {
+      const shouldDefaultActive =
+        organization.slug === 'empresa-demo' ||
+        (organization.name || '').toLowerCase().includes('uma') ||
+        orgVerticals.some((ov) => ov.isActive && (ov.vertical.code === 'STUDIO' || ov.vertical.code === 'BEAUTY'));
+
+      const createdOv = await this.prisma.organizationVertical.create({
+        data: {
+          organizationId,
+          verticalId: holisticV.id,
+          isActive: shouldDefaultActive,
+        },
+        include: { vertical: true },
+      });
+      orgVerticals = [...orgVerticals, createdOv];
+    }
 
     const orgMap = new Map(
       orgVerticals.map((ov) => [ov.vertical.code, ov]),
