@@ -7,12 +7,7 @@ export class AppController {
 
   @Get()
   getRoot() {
-    return {
-      name: 'KUNA Platform',
-      message: 'Bienvenido a la API de KUNA',
-      version: '0.1.0',
-      status: 'running',
-    };
+    return this.appService.getRoot();
   }
 
   @Get('health')
